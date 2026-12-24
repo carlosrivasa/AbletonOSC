@@ -136,6 +136,44 @@ class TrackHandler(AbletonOSCHandler):
         self.osc_server.add_handler("/live/track/get/arrangement_clips/length", create_track_callback(track_get_arrangement_clip_lengths))
         self.osc_server.add_handler("/live/track/get/arrangement_clips/start_time", create_track_callback(track_get_arrangement_clip_start_times))
 
+        def track_create_audio_clip(track, params: Tuple[Any]):
+            # Live 12: place an audio file on the arrangement at a beat position
+            path, position = str(params[0]), float(params[1])
+            clip = track.create_audio_clip(path, position)
+            if len(params) > 2 and int(params[2]) == 0:
+                clip.warping = False
+            return (clip.name, clip.start_time, clip.end_time)
+
+        def track_delete_arrangement_clip(track, params: Tuple[Any]):
+            clip = list(track.arrangement_clips)[int(params[0])]
+            track.delete_clip(clip)
+            return (len(list(track.arrangement_clips)),)
+
+        def track_arrangement_clip_info(track, params: Tuple[Any]):
+            c = list(track.arrangement_clips)[int(params[0])]
+            return (c.name, c.warping, c.looping, c.start_marker, c.end_marker, c.loop_start, c.loop_end, c.start_time, c.end_time, c.sample_length)
+
+        def track_arrangement_clip_set_end(track, params: Tuple[Any]):
+            c = list(track.arrangement_clips)[int(params[0])]
+            end = float(params[1])
+            c.looping = False
+            c.end_marker = end
+            c.loop_end = end
+            return (c.start_time, c.end_time)
+
+        self.osc_server.add_handler("/live/track/arrangement_clip/info", create_track_callback(track_arrangement_clip_info))
+        self.osc_server.add_handler("/live/track/arrangement_clip/set_end", create_track_callback(track_arrangement_clip_set_end))
+        def cue_volume(params):
+            mix = self.song.master_track.mixer_device
+            if params:
+                mix.cue_volume.value = float(params[0])
+            return (mix.cue_volume.value, mix.cue_volume.min, mix.cue_volume.max)
+
+        self.osc_server.add_handler("/live/song/cue_volume", cue_volume)
+        self.osc_server.add_handler("/live/track/delete_arrangement_clip", create_track_callback(track_delete_arrangement_clip))
+
+        self.osc_server.add_handler("/live/track/create_audio_clip", create_track_callback(track_create_audio_clip))
+
         def track_get_num_devices(track, _):
             return len(track.devices),
 
