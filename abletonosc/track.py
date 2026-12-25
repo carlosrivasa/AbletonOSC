@@ -174,6 +174,47 @@ class TrackHandler(AbletonOSCHandler):
 
         self.osc_server.add_handler("/live/track/create_audio_clip", create_track_callback(track_create_audio_clip))
 
+        def track_create_midi_clip(track, params: Tuple[Any]):
+            # Live 12: empty MIDI clip on the arrangement, [start_beat, length_beats]
+            start, length = float(params[0]), float(params[1])
+            track.create_midi_clip(start, length)
+            clips = list(track.arrangement_clips)
+            idx = next(i for i, c in enumerate(clips) if abs(c.start_time - start) < 1e-6)
+            return (idx,)
+
+        def track_arrangement_clip_get_notes(track, params: Tuple[Any]):
+            idx = int(params[0])
+            c = list(track.arrangement_clips)[idx]
+            notes = c.get_notes_extended(0, 128, -10000, 1000000)
+            out = [idx]
+            for n in notes:
+                out += [n.pitch, n.start_time, n.duration, n.velocity, n.mute]
+            return tuple(out)
+
+        def track_arrangement_clip_add_notes(track, params: Tuple[Any]):
+            import Live
+            idx = int(params[0])
+            c = list(track.arrangement_clips)[idx]
+            rest = params[1:]
+            notes = []
+            for o in range(0, len(rest), 5):
+                pitch, start, dur, vel, mute = rest[o:o + 5]
+                notes.append(Live.Clip.MidiNoteSpecification(start_time=float(start), duration=float(dur),
+                                                             pitch=int(pitch), velocity=float(vel), mute=bool(mute)))
+            c.add_new_notes(tuple(notes))
+            return (idx, len(notes))
+
+        def track_arrangement_clip_remove_notes(track, params: Tuple[Any]):
+            idx = int(params[0])
+            c = list(track.arrangement_clips)[idx]
+            c.remove_notes_extended(0, 128, -10000, 1000000)
+            return (idx,)
+
+        self.osc_server.add_handler("/live/track/create_midi_clip", create_track_callback(track_create_midi_clip))
+        self.osc_server.add_handler("/live/track/arrangement_clip/get_notes", create_track_callback(track_arrangement_clip_get_notes))
+        self.osc_server.add_handler("/live/track/arrangement_clip/add_notes", create_track_callback(track_arrangement_clip_add_notes))
+        self.osc_server.add_handler("/live/track/arrangement_clip/remove_notes", create_track_callback(track_arrangement_clip_remove_notes))
+
         def track_get_num_devices(track, _):
             return len(track.devices),
 
