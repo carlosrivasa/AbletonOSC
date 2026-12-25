@@ -210,6 +210,24 @@ class TrackHandler(AbletonOSCHandler):
             c.remove_notes_extended(0, 128, -10000, 1000000)
             return (idx,)
 
+        def track_shift_arrangement_clips(track, params: Tuple[Any]):
+            # Move every arrangement clip starting at or after from_beat by delta beats, keeping all clip settings.
+            # Goes through a far-away parking spot so no copy ever lands on a clip still in place.
+            from_beat, delta = float(params[0]), float(params[1])
+            park = 100000.0
+            moving = [c for c in track.arrangement_clips if c.start_time >= from_beat - 1e-6]
+            targets = []
+            for c in moving:
+                targets.append(c.start_time + delta)
+                track.duplicate_clip_to_arrangement(c, park + c.start_time)
+                track.delete_clip(c)
+            parked = sorted([c for c in track.arrangement_clips if c.start_time >= park - 1e-6], key=lambda c: c.start_time)
+            for c, t in zip(parked, sorted(targets)):
+                track.duplicate_clip_to_arrangement(c, t)
+                track.delete_clip(c)
+            return (len(moving),)
+
+        self.osc_server.add_handler("/live/track/shift_arrangement_clips", create_track_callback(track_shift_arrangement_clips))
         self.osc_server.add_handler("/live/track/create_midi_clip", create_track_callback(track_create_midi_clip))
         self.osc_server.add_handler("/live/track/arrangement_clip/get_notes", create_track_callback(track_arrangement_clip_get_notes))
         self.osc_server.add_handler("/live/track/arrangement_clip/add_notes", create_track_callback(track_arrangement_clip_add_notes))
